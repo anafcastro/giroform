@@ -64,6 +64,14 @@ window.GIRO = window.GIRO || {};
   // item de lista. Quebra depois disso é intencional e fica.
   var FIM_DE_LINHA = /[.!?:;]["'”’)\]]*\s*$/;
 
+  // Rótulo de seção: linha curta que termina em dois-pontos, sem frase dentro
+  // ("Relato atendimento:", "RELATO PM:").
+  var ROTULO = /^[^.!?:]{1,40}:$/;
+
+  // Rótulo em caixa alta grudado no texto ("RELATO PM: Equipe..."): vai para
+  // uma linha própria, como os que já vêm separados.
+  var ROTULO_GRUDADO = /^(\p{Lu}[\p{Lu} ]{1,39}):\s+(?=\S)/u;
+
   /**
    * Texto copiado de PDF (o B.O. chega assim) traz a quebra de cada linha do
    * original, no meio da frase. No laudo justificado isso vira uma linha
@@ -71,7 +79,9 @@ window.GIRO = window.GIRO || {};
    * pontuação continua na seguinte, com um espaço no lugar da quebra.
    */
   function juntarLinhas(p) {
-    return p.split('\n').reduce(function (saida, linha) {
+    return p.split('\n').map(function (linha) {
+      return linha.trim().replace(ROTULO_GRUDADO, '$1:\n');
+    }).join('\n').split('\n').reduce(function (saida, linha) {
       linha = linha.trim();
       if (!linha) { return saida; }
       if (!saida) { return linha; }
@@ -86,6 +96,26 @@ window.GIRO = window.GIRO || {};
       .replace(/(\p{L}{3})\.(?=\p{L}{2})/gu, '$1. ');
   }
 
+  // Palavras curtas que são palavras, e não siglas, num rótulo em caixa alta.
+  var MIUDAS = /^(?:a|o|as|os|e|de|da|do|das|dos|em|no|na|nos|nas|por|com|ao|à)$/;
+
+  function ehRotulo(linha) {
+    return ROTULO.test(String(linha).trim());
+  }
+
+  /**
+   * Rótulo em caixa alta: como frase, mas sigla curta continua sigla —
+   * "RELATO PM:" sai "Relato PM:", e não "Relato pm:".
+   */
+  function padronizarRotulo(linha) {
+    if (!emCaixaAlta(linha)) { return primeiraMaiuscula(linha); }
+    return primeiraMaiuscula(linha.replace(/\p{L}+/gu, function (palavra, pos) {
+      var minuscula = palavra.toLowerCase();
+      var sigla = pos > 0 && palavra.length <= 3 && !MIUDAS.test(minuscula);
+      return sigla ? palavra : minuscula;
+    }));
+  }
+
   /**
    * Parágrafos separados por linha em branco; os separadores ficam como
    * estão. Cada linha que sobra depois de juntar é tratada à parte, para um
@@ -94,11 +124,14 @@ window.GIRO = window.GIRO || {};
   function padronizar(texto) {
     return String(texto || '').replace(/\r/g, '').split(/(\n\s*\n)/).map(function (parte, i) {
       if (i % 2) { return parte; }
-      return juntarLinhas(parte).split('\n').map(padronizarParagrafo).join('\n');
+      return juntarLinhas(parte).split('\n').map(function (linha) {
+        return ehRotulo(linha) ? padronizarRotulo(linha) : padronizarParagrafo(linha);
+      }).join('\n');
     }).join('');
   }
 
   GIRO.texto = {
-    padronizar: padronizar
+    padronizar: padronizar,
+    ehRotulo: ehRotulo
   };
 })();

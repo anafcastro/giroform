@@ -186,25 +186,32 @@ window.GIRO = window.GIRO || {};
     }).filter(function (pedaco) { return pedaco.text || pedaco; });
   }
 
+  /**
+   * Cada linha do texto padronizado é um parágrafo, com recuo na primeira
+   * linha. Rótulo de seção ("Relato atendimento:", "Relato PM:") fica rente à
+   * margem, sem recuo, e o texto dele começa no parágrafo seguinte.
+   */
   function paragrafos(texto, opcoes) {
     var o = opcoes || {};
     // Todo texto corrido passa pela mesma regra de maiúsculas antes de virar
     // PDF, colado ou digitado, de rascunho novo ou antigo.
-    var blocos = GIRO.texto.padronizar(texto).split(/\n{2,}/).filter(function (p) {
+    var linhas = GIRO.texto.padronizar(texto).split('\n').filter(function (p) {
       return p.trim().length;
     });
-    if (!blocos.length) { return [{ text: '', font: 'Carlito', fontSize: 10 }]; }
-    return blocos.map(function (p) {
+    if (!linhas.length) { return [{ text: '', font: 'Carlito', fontSize: 10 }]; }
+    return linhas.map(function (p, i) {
+      var rotulo = GIRO.texto.ehRotulo(p);
       return {
         text: semCorteNaPalavra(p.trim()),
         font: 'Carlito',
         fontSize: o.fontSize || 10.5,
-        alignment: o.alignment || 'justify',
+        alignment: rotulo ? 'left' : (o.alignment || 'justify'),
         // Recuo na primeira linha e entrelinha folgada: o parecer é lido
         // inteiro, não consultado campo a campo como os blocos de dados.
-        leadingIndent: RECUO_PARAGRAFO,
+        leadingIndent: rotulo ? 0 : RECUO_PARAGRAFO,
         lineHeight: ENTRELINHA,
-        margin: [0, 0, 0, 7]
+        // Um respiro a mais antes do rótulo que abre uma nova seção.
+        margin: [0, rotulo && i > 0 ? 6 : 0, 0, 7]
       };
     });
   }
@@ -213,7 +220,7 @@ window.GIRO = window.GIRO || {};
   function blocoRelato(cabecalho, corpo, rodape) {
     var pilha = [];
     if (cabecalho) {
-      pilha.push({ text: cabecalho, font: 'Carlito', bold: true, fontSize: 10, margin: [0, 0, 0, 6] });
+      pilha.push({ text: cabecalho, font: 'Carlito', bold: true, fontSize: 10, margin: [0, 0, 0, 10] });
     }
     pilha = pilha.concat(paragrafos(corpo, { fontSize: 10 }));
 

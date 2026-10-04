@@ -132,16 +132,113 @@ window.GIRO = window.GIRO || {};
     if (botao.dataset.rotulo) { botao.textContent = botao.dataset.rotulo; }
   }
 
+  // ---- prévia --------------------------------------------------------------
+
+  /*
+   * A prévia desenha as páginas na própria tela, com o pdf.js, em vez de
+   * entregar o PDF ao visualizador do navegador num iframe: no iPhone o
+   * iframe só mostra a primeira página, e no Android nem abre.
+   *
+   * O pdf.js é pesado e só serve à prévia, então só carrega quando ela é
+   * pedida. O código do worker roda na própria página ("worker falso"): um
+   * Worker de verdade teria de vir do CDN sem a conferência de integrity.
+   */
+  var PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/';
+  var PDFJS_ARQUIVOS = [
+    ['pdf.worker.min.js', 'sha384-sS8B4COeBqzQV9DaPpp5cbpF+xz2jPcFbN3L8FL3/dx0RMC6WLUwTUOFm0iFb1lw'],
+    ['pdf.min.js', 'sha384-OemFRmhjDZwhIKuUld0HJozkF2YErsgDaCL41trxGQZt4/WgnopJQqQl2DvDZ07Z']
+  ];
+  var pdfjsPronto = null;
+
+  function carregarScript(arquivo) {
+    return new Promise(function (resolve, reject) {
+      var tag = document.createElement('script');
+      tag.src = PDFJS + arquivo[0];
+      tag.integrity = arquivo[1];
+      tag.crossOrigin = 'anonymous';
+      tag.onload = resolve;
+      tag.onerror = function () { reject(new Error('não foi possível carregar o visualizador')); };
+      document.head.appendChild(tag);
+    });
+  }
+
+  function carregarPdfJs() {
+    if (!pdfjsPronto) {
+      pdfjsPronto = Promise.all(PDFJS_ARQUIVOS.map(carregarScript))
+        .then(function () { return window.pdfjsLib; })
+        .catch(function (err) { pdfjsPronto = null; throw err; });
+    }
+    return pdfjsPronto;
+  }
+
+  // Cada prévia aberta ganha um número; uma que ainda esteja desenhando
+  // quando o modal fecha (ou outra começa) para na página em que estiver.
+  var previaAtual = 0;
+  var urlsDaPrevia = [];
+
+  function limparPrevia() {
+    previaAtual++;
+    urlsDaPrevia.forEach(function (u) { URL.revokeObjectURL(u); });
+    urlsDaPrevia = [];
+    $('#paginasPreview').innerHTML = '';
+  }
+
+  function bufferDoPdf(pdf) {
+    return new Promise(function (resolve) { pdf.getBuffer(resolve); });
+  }
+
+  /**
+   * Página por página, cada uma vira imagem e o canvas é descartado: num
+   * laudo cheio de fotos, manter todos os canvas abertos esgota a memória do
+   * celular.
+   */
+  function desenharPaginas(pdfjsLib, dados, previa) {
+    var caixa = $('#paginasPreview');
+    var largura = Math.min(caixa.clientWidth || window.innerWidth, 900);
+    var densidade = Math.min(window.devicePixelRatio || 1, 2);
+
+    return pdfjsLib.getDocument({ data: dados }).promise.then(function (doc) {
+      var n = 0;
+      function proxima() {
+        if (previa !== previaAtual || n >= doc.numPages) { return doc.destroy(); }
+        n++;
+        return doc.getPage(n).then(function (pagina) {
+          var base = pagina.getViewport({ scale: 1 });
+          var vista = pagina.getViewport({ scale: (largura / base.width) * densidade });
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.floor(vista.width);
+          canvas.height = Math.floor(vista.height);
+          return pagina.render({ canvasContext: canvas.getContext('2d'), viewport: vista }).promise
+            .then(function () {
+              return new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', 0.85); });
+            })
+            .then(function (blob) {
+              pagina.cleanup();
+              if (previa !== previaAtual || !blob) { return; }
+              var url = URL.createObjectURL(blob);
+              urlsDaPrevia.push(url);
+              var img = document.createElement('img');
+              img.src = url;
+              img.alt = 'Página ' + n + ' de ' + doc.numPages;
+              img.className = 'pagina-preview';
+              caixa.appendChild(img);
+            });
+        }).then(proxima);
+      }
+      return proxima();
+    });
+  }
+
   function preVisualizar() {
     var btn = $('#btnPreview');
     ocupado(btn, 'Gerando prévia…');
+    limparPrevia();
+    var previa = previaAtual;
 
-    construirPdf().then(function (pdf) {
-      pdf.getDataUrl(function (url) {
-        $('#framePreview').src = url;
-        bootstrap.Modal.getOrCreateInstance($('#modalPreview')).show();
-        livre(btn);
-      });
+    Promise.all([construirPdf().then(bufferDoPdf), carregarPdfJs()]).then(function (r) {
+      bootstrap.Modal.getOrCreateInstance($('#modalPreview')).show();
+      livre(btn);
+      return desenharPaginas(r[1], new Uint8Array(r[0]), previa);
     }).catch(function (err) {
       livre(btn);
       console.error(err);
@@ -259,9 +356,7 @@ window.GIRO = window.GIRO || {};
     $('#btnConfirmarGerar').addEventListener('click', gerar);
     $('#btnComecarNovo').addEventListener('click', function () { window.location.reload(); });
 
-    $('#modalPreview').addEventListener('hidden.bs.modal', function () {
-      $('#framePreview').src = 'about:blank';
-    });
+    $('#modalPreview').addEventListener('hidden.bs.modal', limparPrevia);
 
     window.addEventListener('beforeunload', function (e) {
       if (!sujo || concluido) { return; }

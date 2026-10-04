@@ -553,11 +553,23 @@ label.btn {
 
 /* ---- prévia -------------------------------------------------------------- */
 
-#framePreview {
+.corpo-preview {
+  background: #d9dcde;
+  padding: 12px;
+}
+
+#paginasPreview {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.pagina-preview {
+  display: block;
   width: 100%;
-  height: 100%;
-  min-height: 70vh;
-  border: 0;
+  height: auto;
+  margin: 0 auto 12px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
 /* ---- telas estreitas ----------------------------------------------------- */
