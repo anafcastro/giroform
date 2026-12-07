@@ -629,6 +629,18 @@ window.GIRO = window.GIRO || {};
     conteudo.push(faixa('DADOS DO VEÍCULO DO ASSOCIADO'));
     conteudo.push(blocoVeiculo(laudo.veiculo));
 
+    // Relatos do condutor e do associado, na mesma caixa do relato do
+    // terceiro. Sendo a mesma pessoa, vale só o do condutor.
+    var relatos = laudo.associadoEhCondutor
+      ? [['RELATO CONFORME ASSOCIADO / CONDUTOR', laudo.relatoCondutor]]
+      : [['RELATO CONFORME CONDUTOR', laudo.relatoCondutor],
+         ['RELATO CONFORME ASSOCIADO', laudo.relatoAssociado]];
+    relatos.forEach(function (r, i) {
+      var relato = r[1] || {};
+      conteudo.push(faixa(r[0], i === 0 ? { pageBreak: 'before' } : undefined));
+      conteudo.push(blocoRelato('', relato.texto, relato.origem));
+    });
+
     conteudo.push(faixa('RELATO CONFORME BOLETIM DE OCORRÊNCIA', { pageBreak: 'before' }));
     conteudo.push(blocoRelato(
       laudo.bo.numero ? 'Nº ' + laudo.bo.numero : '',

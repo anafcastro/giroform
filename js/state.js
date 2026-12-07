@@ -50,6 +50,11 @@ window.GIRO = window.GIRO || {};
       condutor: pessoaVazia(),
       associadoEhCondutor: true,
       associado: pessoaVazia(),
+      // Fora de `pessoaVazia()` para não aparecer em `terceiros.N.dados`, que
+      // já tem o relato no próprio terceiro. Rascunho sem eles recebe os
+      // vazios no `hydrate`.
+      relatoCondutor: { texto: '', origem: '' },
+      relatoAssociado: { texto: '', origem: '' },
       veiculo: veiculoVazio(),
       bo: { numero: '', relato: '', emitidoEm: '' },
       terceiros: [],
